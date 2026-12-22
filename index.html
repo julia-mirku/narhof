@@ -659,7 +659,7 @@ html :focus:not(:focus-visible){outline:none}
       days:["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"],daysS:["Mo","Di","Mi","Do","Fr","Sa","So"],
       today:"heute",open:"Offen",closed:"Geschlossen",until:" · bis ",again:" · wieder ab ",tom:" · morgen ab ",opens:" · ab ",
       openUntil:"Jetzt offen · bis ",closedAgain:"Geschlossen · wieder ab ",closedTom:"Geschlossen · morgen ab ",opensAt:"Öffnet heute um ",
-      brk:"Pause",allday:"Durchgehend offen",lang:"Sprache",daysAria:"Wochentage"},
+      brk:"Pause",allday:"Durchgehend offen",anf:"Zeiten auf Anfrage",anfHeute:"Heute Zeiten auf Anfrage",anfMorgen:"Geschlossen · morgen Zeiten auf Anfrage",lang:"Sprache",daysAria:"Wochentage"},
     en:{hello:"Färbergasse 7 · Lindwil Old Town",claim:'Kebab in house bread, <em>baked in our own oven.</em>',
       n1:"Menu",n2:"Hours",n3:"Reviews",n4:"Find us",navAria:"Page",
       route:"Route",route2:"Get directions",reviews:"946 reviews",warm1:"Oven-warm",warm:"freshly baked every day",enjoy:"Enjoy your meal!",e4:"What guests say",
@@ -681,7 +681,7 @@ html :focus:not(:focus-visible){outline:none}
       days:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],daysS:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
       today:"today",open:"Open",closed:"Closed",until:" · until ",again:" · back at ",tom:" · tomorrow from ",opens:" · from ",
       openUntil:"Open now · until ",closedAgain:"Closed · back at ",closedTom:"Closed · opens tomorrow at ",opensAt:"Opens today at ",
-      brk:"Closed",allday:"Open all day",lang:"Language",daysAria:"Days of the week"}
+      brk:"Closed",allday:"Open all day",anf:"hours on request",anfHeute:"Today: hours on request",anfMorgen:"Closed · tomorrow: hours on request",lang:"Language",daysAria:"Days of the week"}
   };
   // Öffnungszeiten (erfunden, Musterentwurf)
   var H = [ [[660,870],[1020,1320]],[[660,870],[1020,1320]],[[660,870],[1020,1320]],[[660,870],[1020,1320]],[[660,1380]],[[660,1380]],[[720,1260]] ];
@@ -692,6 +692,10 @@ html :focus:not(:focus-visible){outline:none}
   function $(id){return document.getElementById(id)}
   function fmt(m){var h=Math.floor(m/60),mm=m%60;return (h<10?'0':'')+h+':'+(mm<10?'0':'')+mm}
   function dual(de,en){return '<span class="l" data-l="de" lang="de">'+de+'</span><span class="l" data-l="en" lang="en">'+en+'</span>'}
+/* 25., 26.12., 1. und 2.1.: Zeiten auf Anfrage; 24. und 31.12. gewohnte Zeiten */
+var JRZ=new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Zurich'}));
+function JRA(k){var x=new Date(JRZ.getFullYear(),JRZ.getMonth(),JRZ.getDate()+k);return ['12.25','12.26','1.1','1.2'].indexOf((x.getMonth()+1)+'.'+x.getDate())>=0}
+function JRD(d){return JRA((d-JRZ.getDay()+7)%7)}
   function zurichNow(){
     try{
       var p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Zurich',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
@@ -703,10 +707,12 @@ html :focus:not(:focus-visible){outline:none}
   // Zustand jetzt: offen? und der Zusatz in beiden Sprachen
   function now(){
     var z=zurichNow(),day=H[z.d];
+    if(JRA(0)) return {open:false,k:'tom',k2:'anfHeute',t:''};
     for(var i=0;i<day.length;i++){
       if(z.m>=day[i][0]&&z.m<day[i][1]) return {open:true,k:'until',k2:'openUntil',t:fmt(day[i][1])};
       if(z.m<day[i][0]) return {open:false,k:i===0?'opens':'again',k2:i===0?'opensAt':'closedAgain',t:fmt(day[i][0])};
     }
+    if(JRA(1)) return {open:false,k:'tom',k2:'anfMorgen',t:''};
     return {open:false,k:'tom',k2:'closedTom',t:fmt(H[(z.d+1)%7][0][0])};
   }
   var sel=zurichNow().d;
@@ -714,15 +720,16 @@ html :focus:not(:focus-visible){outline:none}
     var n=now();
     ['heroStatus','pstat'].forEach(function(id){var el=$(id);el.classList.toggle('open',n.open);el.querySelector('.txt').innerHTML=dual(T.de[n.k2]+n.t,T.en[n.k2]+n.t)});
     var hrs=H[zurichNow().d].map(function(r){return fmt(r[0])+'–'+fmt(r[1])}).join(' · ');
-    $('addrToday').innerHTML=dual(T.de.todayIs+hrs,T.en.todayIs+hrs);
-    var as=$('addrStat');as.classList.toggle('open',n.open);as.innerHTML=dual(T.de[n.k2]+n.t,T.en[n.k2]+n.t);
+    $('addrToday').innerHTML=JRA(0)?dual(T.de.anfHeute,T.en.anfHeute):dual(T.de.todayIs+hrs,T.en.todayIs+hrs);
+    var as=$('addrStat');as.classList.toggle('open',n.open);as.innerHTML=JRA(0)?'':dual(T.de[n.k2]+n.t,T.en[n.k2]+n.t);
   }
   function setPlate(anim){
     var z=zurichNow(),d=sel,day=H[d],p=$('plate');
     p.querySelector('.pd').innerHTML=dual(T.de.days[d]+(d===z.d?' · '+T.de.today:''),T.en.days[d]+(d===z.d?' · '+T.en.today:''));
-    p.querySelector('.ph').textContent=day.map(function(r){return fmt(r[0])+'–'+fmt(r[1])}).join(' · ');
+    var jr=JRD((d+1)%7);
+    if(jr)p.querySelector('.ph').innerHTML='<span class="dual-i">'+dual(T.de.anf,T.en.anf)+'</span>';else p.querySelector('.ph').textContent=day.map(function(r){return fmt(r[0])+'–'+fmt(r[1])}).join(' · ');
     var nt=day.length>1?[T.de.brk+' '+fmt(day[0][1])+'–'+fmt(day[1][0]),T.en.brk+' '+fmt(day[0][1])+'–'+fmt(day[1][0])]:[T.de.allday,T.en.allday];
-    p.querySelector('.pn').innerHTML=dual(nt[0],nt[1]);
+    p.querySelector('.pn').innerHTML=jr?'&nbsp;':dual(nt[0],nt[1]);
     [].forEach.call(document.querySelectorAll('.daybtn'),function(b,i){b.setAttribute('aria-pressed',i===d?'true':'false')});
     if(anim&&!reduce){ p.classList.remove('swap'); void p.offsetWidth; p.classList.add('swap'); }
   }
